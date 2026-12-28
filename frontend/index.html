@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Video Transcriber</title>
+<style>
+  body {
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0f1117;
+    color: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    padding: 40px 20px;
+  }
+  .container {
+    max-width: 640px;
+    width: 100%;
+  }
+  h1 {
+    font-size: 1.6rem;
+    margin-bottom: 4px;
+  }
+  p.subtitle {
+    color: #9a9a9a;
+    margin-top: 0;
+    margin-bottom: 28px;
+  }
+  .upload-box {
+    border: 2px dashed #3a3d46;
+    border-radius: 12px;
+    padding: 32px;
+    text-align: center;
+    background: #161821;
+  }
+  input[type="file"] {
+    margin: 16px 0;
+    color: #f0f0f0;
+  }
+  button {
+    background: #4f7cff;
+    color: white;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 8px;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  button:disabled {
+    background: #3a3d46;
+    cursor: not-allowed;
+  }
+  .status {
+    margin-top: 16px;
+    color: #c9c9c9;
+    font-size: 0.95rem;
+  }
+  .result {
+    margin-top: 28px;
+    background: #161821;
+    border-radius: 12px;
+    padding: 20px;
+    display: none;
+  }
+  .result h3 {
+    margin-top: 0;
+  }
+  .meta {
+    color: #9a9a9a;
+    font-size: 0.85rem;
+    margin-bottom: 12px;
+  }
+  .transcript-box {
+    max-height: 300px;
+    overflow-y: auto;
+    background: #0f1117;
+    padding: 14px;
+    border-radius: 8px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .downloads {
+    margin-top: 16px;
+    display: flex;
+    gap: 12px;
+  }
+  .downloads a {
+    background: #232633;
+    color: #f0f0f0;
+    text-decoration: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+  }
+  .downloads a:hover {
+    background: #2c3040;
+  }
+  .live-box {
+    margin-top: 20px;
+  }
+  .live-box video {
+    width: 100%;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    transform: scaleX(-1);
+  }
+  #liveText {
+    text-align: left;
+    margin-top: 14px;
+  }
+  .privacy-note {
+    margin-top: 20px;
+    font-size: 0.78rem;
+    color: #6e7280;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Video Transcriber</h1>
+  <p class="subtitle">Upload an MP4 video, or record live.</p>
+
+  <div class="upload-box">
+    <div>🎥 Select your video file</div>
+    <input type="file" id="videoInput" accept="video/mp4">
+    <br>
+    <button id="uploadBtn" onclick="uploadVideo()">Generate Transcript</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="upload-box live-box">
+    <div style="margin-bottom: 14px">🔴 Live video</div>
+    <video id="preview" autoplay muted playsinline hidden></video>
+    <button id="startBtn" onclick="startLive()">Start Live</button>
+    <button id="stopBtn" onclick="stopLive()" disabled>Stop</button>
+    <div class="status" id="liveStatus"></div>
+    <div class="transcript-box" id="liveText" hidden></div>
+  </div>
+
+  <div class="result" id="resultBox">
+    <h3>Transcript</h3>
+    <div class="meta" id="meta"></div>
+    <div class="transcript-box" id="transcriptText"></div>
+    <div class="downloads">
+      <a id="downloadTxt" href="#" target="_blank">Download .txt</a>
+      <a id="downloadSrt" href="#" target="_blank">Download .srt</a>
+    </div>
+  </div>
+
+  <p class="privacy-note">Your video is processed securely on our server to generate this transcript.</p>
+</div>
+
+<script>
+  // Change this if backend runs on a different host/port
+  const API_BASE = "http://127.0.0.1:8000";
+
+  async function uploadVideo() {
+    const input = document.getElementById("videoInput");
+    const status = document.getElementById("status");
+    const btn = document.getElementById("uploadBtn");
+    const resultBox = document.getElementById("resultBox");
+
+    if (!input.files.length) {
+      status.textContent = "Please select an MP4 file first.";
+      return;
+    }
+
+    const file = input.files[0];
+    const formData = new FormData();
+    formData.append("file", file);
+
+    btn.disabled = true;
+    document.getElementById("startBtn").disabled = true;
+    status.textContent = "Uploading and processing... this can take a minute depending on video length.";
+    resultBox.style.display = "none";
+
+    try {
+      const response = await fetch(`${API_BASE}/transcribe`, {
+        method: "POST",
+        body: formData
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.detail || "Something went wrong");
+      }
+
+      const data = await response.json();
+
+      document.getElementById("meta").textContent =
+        `Detected language: ${data.detected_language} (confidence: ${data.language_confidence})`;
+      document.getElementById("transcriptText").textContent = data.transcript;
+      document.getElementById("downloadTxt").href = `${API_BASE}${data.download_txt}`;
+      document.getElementById("downloadSrt").href = `${API_BASE}${data.download_srt}`;
+
+      resultBox.style.display = "block";
+      status.textContent = "Done!";
+    } catch (e) {
+      status.textContent = "Error: " + e.message;
+    } finally {
+      btn.disabled = false;
+      document.getElementById("startBtn").disabled = false;
+    }
+  }
+  // ---------- LIVE ----------
+  let stream = null, audioCtx = null, processor = null;
+  let sessionId = null;
+  let queue = [];          // recorded audio waiting to be sent
+  let sending = null;      // promise of the upload loop while it runs
+
+  const el = (id) => document.getElementById(id);
+
+  async function readJson(response) {
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(data.detail || "Server error");
+      err.status = response.status;
+      throw err;
+    }
+    return data;
+  }
+
+  // Convert the mic's sample rate to 16 kHz, 16-bit
+  function to16k(input, inputRate) {
+    const ratio = inputRate / 16000;
+    const out = new Int16Array(Math.floor(input.length / ratio));
+    for (let i = 0; i < out.length; i++) {
+      const from = Math.floor(i * ratio);
+      const to = Math.min(input.length, Math.floor((i + 1) * ratio));
+      let sum = 0;
+      for (let j = from; j < to; j++) sum += input[j];
+      const v = Math.max(-1, Math.min(1, sum / Math.max(1, to - from)));
+      out[i] = v * 32767;
+    }
+    return out;
+  }
+
+  async function openDevices() {
+    const audio = { echoCancellation: true, noiseSuppression: true };
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: true, audio });
+    } catch (e) {
+      // No camera (or camera busy): carry on with the microphone only
+      return await navigator.mediaDevices.getUserMedia({ audio });
+    }
+  }
+
+  function closeDevices() {
+    if (processor) { processor.onaudioprocess = null; processor.disconnect(); processor = null; }
+    if (audioCtx) { audioCtx.close(); audioCtx = null; }
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    el("preview").srcObject = null;
+    el("preview").hidden = true;
+  }
+
+  // Sends queued audio in order, one request at a time
+  function sendQueued() {
+    if (sending || !queue.length) return sending;
+    sending = (async () => {
+      while (queue.length) {
+        const parts = queue.splice(0);
+        try {
+          const data = await readJson(await fetch(`${API_BASE}/live/${sessionId}/chunk`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: new Blob(parts)
+          }));
+          if (data.text) {
+            el("liveText").textContent += data.text + " ";
+            el("liveText").scrollTop = el("liveText").scrollHeight;
+          }
+        } catch (e) {
+          queue.unshift(...parts);   // keep the audio and try again later
+          el("liveStatus").textContent = "Connection problem: " + e.message;
+          break;
+        }
+      }
+    })().finally(() => { sending = null; });
+    return sending;
+  }
+
+  async function startLive() {
+    el("startBtn").disabled = true;
+    el("uploadBtn").disabled = true;
+    el("resultBox").style.display = "none";
+    el("liveText").textContent = "";
+    el("liveStatus").textContent = "Loading live model... (first time only, it downloads it, so please wait)";
+    queue = [];
+
+    try {
+      sessionId = (await readJson(await fetch(`${API_BASE}/live/start`, { method: "POST" }))).session_id;
+      stream = await openDevices();
+
+      if (stream.getVideoTracks().length) {
+        el("preview").srcObject = stream;
+        el("preview").hidden = false;
+      }
+
+      audioCtx = new AudioContext();
+      await audioCtx.resume();
+      const source = audioCtx.createMediaStreamSource(stream);
+      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      let block = [], blockLength = 0;
+      processor.onaudioprocess = (event) => {
+        const pcm = to16k(event.inputBuffer.getChannelData(0), audioCtx.sampleRate);
+        block.push(pcm);
+        blockLength += pcm.length;
+        if (blockLength >= 16000) {        // about one second
+          queue.push(new Blob(block));
+          block = [];
+          blockLength = 0;
+          sendQueued();
+        }
+      };
+      processor.flush = () => { if (block.length) queue.push(new Blob(block)); block = []; };
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+
+      el("liveText").hidden = false;
+      el("stopBtn").disabled = false;
+      el("liveStatus").textContent = "Listening... text appears after each pause.";
+    } catch (e) {
+      closeDevices();
+      el("startBtn").disabled = false;
+      el("uploadBtn").disabled = false;
+      el("liveStatus").textContent = "Could not start: " + e.message;
+    }
+  }
+
+  async function stopLive() {
+    el("stopBtn").disabled = true;
+    if (processor) processor.flush();
+    closeDevices();
+    el("liveStatus").textContent = "Creating the final accurate transcript... this can take a few minutes.";
+
+    try {
+      await sending;
+      await sendQueued();
+      if (queue.length) throw new Error("Some audio could not be sent. Check the backend.");
+
+      const data = await readJson(await fetch(`${API_BASE}/live/${sessionId}/stop`, { method: "POST" }));
+      el("meta").textContent =
+        `Detected language: ${data.detected_language} (confidence: ${data.language_confidence})`;
+      el("transcriptText").textContent = data.transcript;
+      el("downloadTxt").href = `${API_BASE}${data.download_txt}`;
+      el("downloadSrt").href = `${API_BASE}${data.download_srt}`;
+      el("resultBox").style.display = "block";
+      el("liveStatus").textContent = "Done!";
+    } catch (e) {
+      el("liveStatus").textContent = "Error: " + e.message;
+      if (e.status !== 404 && e.status !== 422) {
+        el("stopBtn").disabled = false;    // press Stop again to retry
+        return;
+      }
+    }
+    el("startBtn").disabled = false;
+    el("uploadBtn").disabled = false;
+  }
+</script>
+</body>
+</html>

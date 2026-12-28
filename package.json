@@ -1,0 +1,26 @@
+{
+  "name": "video-transcriber",
+  "version": "1.0.0",
+  "description": "A simple full-stack app: upload an MP4 video, get a downloadable multilingual transcript.",
+  "main": "electron/main.js",
+  "scripts": {
+  "start": "electron .",
+  "dist": "electron-builder"
+},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnshKaul8/video_transcriber.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/AnshKaul8/video_transcriber/issues"
+  },
+  "homepage": "https://github.com/AnshKaul8/video_transcriber#readme",
+  "devDependencies": {
+    "electron": "^43.0.0",
+    "electron-builder": "^26.15.3"
+  }
+}
